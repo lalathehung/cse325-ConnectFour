@@ -1,0 +1,203 @@
+@using System.Drawing
+@inject GameState State
+
+<HeadContent>
+    <style>
+        :root {
+            --board-bg: @ColorTranslator.ToHtml(BoardColor);
+            --player1: @ColorTranslator.ToHtml(Player1Color);
+            --player2: @ColorTranslator.ToHtml(Player2Color);
+        }
+    </style>
+</HeadContent>
+
+<div class="game-wrapper">
+    <h1>Connect Four</h1>
+
+    <p class="instructions">
+        Select a column to drop your game piece.
+        The first player to connect four pieces wins.
+    </p>
+
+    <nav class="column-controls"
+         aria-label="Select a column">
+
+        @for (byte i = 0; i < 7; i++)
+        {
+            var column = i;
+
+            <button type="button"
+                    title="Drop a piece in column @(column + 1)"
+                    aria-label="Drop a piece in column @(column + 1)"
+                    disabled="@IsGameOver"
+                    @onclick="() => PlayPiece(column)">
+                ↓
+                <span class="column-number">
+                    @(column + 1)
+                </span>
+            </button>
+        }
+    </nav>
+
+    <section class="game-status"
+             aria-live="polite">
+
+        @if (!string.IsNullOrWhiteSpace(winnerMessage))
+        {
+            <p class="winner-message">
+                @winnerMessage
+            </p>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <p class="error-message">
+                @errorMessage
+            </p>
+        }
+
+        @if (!IsGameOver)
+        {
+            <p class="turn-message">
+                @CurrentTurnMessage
+            </p>
+        }
+
+        <button type="button"
+                class="reset-button"
+                @onclick="ResetGame">
+            Reset Game
+        </button>
+    </section>
+
+    <div class="board-area">
+        <div class="board"
+             role="grid"
+             aria-label="Connect Four board">
+
+            @for (var i = 0; i < 42; i++)
+            {
+                <span class="container"
+                      role="gridcell">
+                    <span></span>
+                </span>
+            }
+        </div>
+
+        @for (var i = 0; i < 42; i++)
+        {
+            <span class="@pieces[i]"></span>
+        }
+    </div>
+
+    <section class="move-history">
+        <h2>Move History</h2>
+
+        @if (moveHistory.Count == 0)
+        {
+            <p>No moves have been made yet.</p>
+        }
+        else
+        {
+            <ol>
+                @foreach (var move in moveHistory)
+                {
+                    <li>@move</li>
+                }
+            </ol>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter]
+    public Color BoardColor { get; set; }
+        = ColorTranslator.FromHtml("yellow");
+
+    [Parameter]
+    public Color Player1Color { get; set; }
+        = ColorTranslator.FromHtml("red");
+
+    [Parameter]
+    public Color Player2Color { get; set; }
+        = ColorTranslator.FromHtml("blue");
+
+    private string[] pieces = new string[42];
+
+    private readonly List<string> moveHistory = new();
+
+    private string winnerMessage = string.Empty;
+
+    private string errorMessage = string.Empty;
+
+    private bool IsGameOver =>
+        !string.IsNullOrWhiteSpace(winnerMessage);
+
+    private string CurrentTurnMessage =>
+        $"Player {State.PlayerTurn}'s Turn";
+
+    protected override void OnInitialized()
+    {
+        ResetGame();
+    }
+
+    private void PlayPiece(byte column)
+    {
+        if (IsGameOver)
+        {
+            return;
+        }
+
+        errorMessage = string.Empty;
+
+        try
+        {
+            var player = State.PlayerTurn;
+
+            // CurrentTurn is the number of pieces already played.
+            // It is used as the next position in the pieces array.
+            var pieceIndex = State.CurrentTurn;
+
+            var landingRow = State.PlayPiece(column);
+
+            pieces[pieceIndex] =
+                $"player{player} col{column} drop{landingRow}";
+
+            moveHistory.Add(
+                $"Move {moveHistory.Count + 1}: " +
+                $"Player {player} selected Column {column + 1}");
+        }
+        catch (ArgumentException ex)
+        {
+            errorMessage = ex.Message;
+            return;
+        }
+
+        winnerMessage = State.CheckForWin() switch
+        {
+            GameState.WinState.Player1_Wins =>
+                "Player 1 Wins!",
+
+            GameState.WinState.Player2_Wins =>
+                "Player 2 Wins!",
+
+            GameState.WinState.Tie =>
+                "The game is a tie!",
+
+            _ => string.Empty
+        };
+    }
+
+    private void ResetGame()
+    {
+        State.ResetBoard();
+
+        pieces = new string[42];
+
+        moveHistory.Clear();
+
+        winnerMessage = string.Empty;
+
+        errorMessage = string.Empty;
+    }
+}
